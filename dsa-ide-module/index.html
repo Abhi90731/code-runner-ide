@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Browser Code IDE</title>
+  <style>
+    body { font-family: monospace; margin: 20px; }
+    textarea, select, button { width: 60%; margin-top: 10px; }
+    pre { background: #eee; padding: 10px; }
+  </style>
+</head>
+<body>
+  <h2>Run Code in Browser / Backend</h2>
+  <select id="language">
+    <option value="javascript">JavaScript</option>
+    <option value="python">Python (Pyodide)</option>
+    <option value="java">Java (Backend)</option>
+    <option value="cpp">C++ (Backend)</option>
+    <option value="c">C (Backend)</option>
+    <option value="go">Go (Backend)</option>
+    <option value="rust">Rust (Backend)</option>
+  </select>
+
+  <textarea id="code" rows="10" placeholder="Write code here..."></textarea>
+  <textarea id="input" rows="3" placeholder="Input (stdin)..."></textarea>
+  <button onclick="runCode()">Run</button>
+  <pre id="output">Output will appear here...</pre>
+
+  <!-- For Pyodide -->
+  <script src="https://cdn.jsdelivr.net/pyodide/v0.21.3/full/pyodide.js"></script>
+  <script>
+    let pyodideReady = false;
+    let pyodide;
+    loadPyodide().then(instance => {
+      pyodide = instance;
+      pyodideReady = true;
+    });
+
+    async function runCode() {
+      const lang = document.getElementById("language").value;
+      const code = document.getElementById("code").value;
+      const input = document.getElementById("input").value;
+      const output = document.getElementById("output");
+
+      output.textContent = "Running...";
+
+      if (lang === "javascript") {
+        try {
+          const iframe = document.createElement("iframe");
+          iframe.style.display = "none";
+          document.body.appendChild(iframe);
+          const script = iframe.contentWindow.document.createElement("script");
+
+          const logs = [];
+          iframe.contentWindow.console.log = function (...args) {
+            logs.push(args.join(" "));
+          };
+
+          script.text = code;
+          iframe.contentWindow.document.body.appendChild(script);
+          setTimeout(() => {
+            output.textContent = logs.join("\n") || "No output.";
+            document.body.removeChild(iframe);
+          }, 500);
+        } catch (err) {
+          output.textContent = "Error: " + err.message;
+        }
+
+      } else if (lang === "python") {
+        if (!pyodideReady) {
+          output.textContent = "Pyodide still loading. Try again.";
+          return;
+        }
+        try {
+          if (input) pyodide.setStdin(() => input);
+          const result = await pyodide.runPythonAsync(code);
+          output.textContent = result || "No output.";
+        } catch (err) {
+          output.textContent = "Python Error: " + err;
+        }
+
+      } else {
+        // Backend languages
+        const res = await fetch("/run", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ language: lang, code, input })
+        });
+
+        const data = await res.json();
+        output.textContent = (data.stdout || "") + (data.stderr || "");
+      }
+    }
+  </script>
+</body>
+</html>
